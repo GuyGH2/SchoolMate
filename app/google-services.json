@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "470766111597",
+    "project_id": "schoolmate-eda37",
+    "storage_bucket": "schoolmate-eda37.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:470766111597:android:07411cd381721d30e0e864",
+        "android_client_info": {
+          "package_name": "com.example.schoolmate"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBn1-QM0CdYfpMf7-xSjRx-zhcCb2BnFbY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
