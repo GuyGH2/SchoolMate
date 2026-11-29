@@ -37,6 +37,7 @@ android {
 dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
     implementation(libs.viewpager2)
     implementation(libs.activity.ktx)
     implementation(libs.appcompat)

@@ -1,5 +1,6 @@
 package com.example.schoolmate;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
@@ -71,6 +72,11 @@ public class LoginFragment extends Fragment {
 
                     if (task.isSuccessful()) {
                         Toast.makeText(getContext(), "Login successful!", Toast.LENGTH_SHORT).show();
+                        Intent intent = new Intent(getActivity(), StudentWorkActivity.class);
+                        startActivity(intent);
+                        if (getActivity() != null) {
+                            getActivity().finish();
+                        }
                     } else {
                         String errorMessage = task.getException() != null ? task.getException().getMessage() : "Authentication failed.";
                         Toast.makeText(getContext(), "Login failed: " + errorMessage, Toast.LENGTH_LONG).show();
