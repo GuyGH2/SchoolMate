@@ -22,47 +22,6 @@
             android:gravity="center_horizontal"
             android:layout_marginBottom="16dp" />
 
-        <!-- Select Type Radio Buttons -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Select Type:"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:textColor="?android:attr/textColorSecondary"
-            android:layout_marginBottom="4dp" />
-
-        <RadioGroup
-            android:id="@+id/radioGroupType"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginBottom="12dp">
-
-            <RadioButton
-                android:id="@+id/radioHomework"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Homework"
-                android:checked="true" />
-
-            <RadioButton
-                android:id="@+id/radioExam"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Exam" />
-
-            <RadioButton
-                android:id="@+id/radioProject"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Project" />
-
-        </RadioGroup>
-
         <!-- Common Field: Title -->
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
@@ -186,6 +145,8 @@
                 android:id="@+id/editTextDate"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:inputType="number"
+                android:maxLength="10"
                 android:focusable="true"
                 android:clickable="true" />
 

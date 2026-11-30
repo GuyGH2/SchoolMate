@@ -3,9 +3,12 @@ package com.example.schoolmate;
 import android.app.DatePickerDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.widget.DatePicker;
 import android.widget.EditText;
@@ -19,6 +22,10 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
 import androidx.viewpager2.widget.ViewPager2;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import com.google.android.gms.tasks.OnFailureListener;
 import com.google.android.gms.tasks.OnSuccessListener;
@@ -61,39 +68,12 @@ public class StudentWorkActivity extends AppCompatActivity {
         db = FirebaseFirestore.getInstance();
         currentUser = mAuth.getCurrentUser();
 
-        if (currentUser == null) {
-            startActivity(new Intent(this, MainActivity.class));
-            finish();
-            return;
-        }
-
         topAppBar = findViewById(R.id.topAppBar);
         tabLayout = findViewById(R.id.tabLayout);
         viewPager = findViewById(R.id.viewPager);
         fabAddAssignment = findViewById(R.id.fabAddAssignment);
 
-        // Logout navigation icon
-        topAppBar.setNavigationIcon(android.R.drawable.ic_lock_power_off);
-        topAppBar.setNavigationContentDescription("Logout");
-        topAppBar.setNavigationOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                mAuth.signOut();
-                Toast.makeText(StudentWorkActivity.this, "Logged out", Toast.LENGTH_SHORT).show();
-                startActivity(new Intent(StudentWorkActivity.this, MainActivity.class));
-                finish();
-            }
-        });
-
-        // Menu click to open GroupsActivity
-        topAppBar.inflateMenu(R.menu.menu_student_work);
-        topAppBar.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == R.id.action_groups) {
-                startActivity(new Intent(StudentWorkActivity.this, GroupsActivity.class));
-                return true;
-            }
-            return false;
-        });
+        setSupportActionBar(topAppBar);
 
         assignmentList = new ArrayList<>();
         pagerAdapter = new StudentWorkPagerAdapter(this);
@@ -113,23 +93,93 @@ public class StudentWorkActivity extends AppCompatActivity {
             }
         });
 
-        loadAssignmentsFromFirebase();
+        loadAssignmentsFromSharedPreferences();
+        ensureUserAndLoadAssignments();
     }
 
     public List<Assignment> getAssignmentList() {
         return assignmentList;
     }
 
+    private void saveAssignmentsToSharedPreferences() {
+        SharedPreferences prefs = getSharedPreferences("StudentWorkPrefs", MODE_PRIVATE);
+        JSONArray jsonArray = new JSONArray();
+        for (Assignment a : assignmentList) {
+            JSONObject obj = new JSONObject();
+            try {
+                obj.put("id", a.getId());
+                obj.put("title", a.getTitle());
+                obj.put("submissionDate", a.getSubmissionDate());
+                obj.put("type", a.getType());
+                obj.put("subject", a.getSubject());
+                obj.put("details", a.getDetails());
+                obj.put("time", a.getTime());
+                obj.put("room", a.getRoom());
+                obj.put("groupMembers", a.getGroupMembers());
+                obj.put("isCompleted", a.isCompleted());
+                jsonArray.put(obj);
+            } catch (JSONException e) {
+                e.printStackTrace();
+            }
+        }
+        prefs.edit().putString("saved_assignments", jsonArray.toString()).apply();
+    }
+
+    private void loadAssignmentsFromSharedPreferences() {
+        SharedPreferences prefs = getSharedPreferences("StudentWorkPrefs", MODE_PRIVATE);
+        String jsonString = prefs.getString("saved_assignments", null);
+        if (jsonString != null) {
+            try {
+                JSONArray jsonArray = new JSONArray(jsonString);
+                assignmentList.clear();
+                for (int i = 0; i < jsonArray.length(); i++) {
+                    JSONObject obj = jsonArray.getJSONObject(i);
+                    Assignment a = new Assignment();
+                    a.setId(obj.optString("id"));
+                    a.setTitle(obj.optString("title"));
+                    a.setSubmissionDate(obj.optString("submissionDate"));
+                    a.setType(obj.optString("type"));
+                    a.setSubject(obj.optString("subject"));
+                    a.setDetails(obj.optString("details"));
+                    a.setTime(obj.optString("time"));
+                    a.setRoom(obj.optString("room"));
+                    a.setGroupMembers(obj.optString("groupMembers"));
+                    a.setCompleted(obj.optBoolean("isCompleted"));
+                    assignmentList.add(a);
+                }
+                notifyFragments();
+            } catch (JSONException e) {
+                e.printStackTrace();
+            }
+        }
+    }
+
+    private void ensureUserAndLoadAssignments() {
+        currentUser = mAuth.getCurrentUser();
+        if (currentUser == null) {
+            mAuth.signInAnonymously().addOnCompleteListener(this, task -> {
+                if (task.isSuccessful()) {
+                    currentUser = mAuth.getCurrentUser();
+                    loadAssignmentsFromFirebase();
+                }
+            });
+        } else {
+            loadAssignmentsFromFirebase();
+        }
+    }
+
     private void loadAssignmentsFromFirebase() {
+        if (currentUser == null) {
+            currentUser = mAuth.getCurrentUser();
+        }
         if (currentUser == null) return;
 
         db.collection("users")
                 .document(currentUser.getUid())
                 .collection("assignments")
                 .get()
-                .addOnSuccessListener(new OnSuccessListener<QuerySnapshot>() {
-                    @Override
-                    public void onSuccess(QuerySnapshot queryDocumentSnapshots) {
+                .addOnSuccessListener(queryDocumentSnapshots -> {
+                    if (!queryDocumentSnapshots.isEmpty()) {
                         assignmentList.clear();
                         for (DocumentSnapshot doc : queryDocumentSnapshots.getDocuments()) {
                             Assignment assignment = doc.toObject(Assignment.class);
@@ -137,61 +187,58 @@ public class StudentWorkActivity extends AppCompatActivity {
                                 assignmentList.add(assignment);
                             }
                         }
+                        saveAssignmentsToSharedPreferences();
                         notifyFragments();
                     }
                 })
-                .addOnFailureListener(new OnFailureListener() {
-                    @Override
-                    public void onFailure(@NonNull Exception e) {
-                        Toast.makeText(StudentWorkActivity.this, "Error loading: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                    }
+                .addOnFailureListener(e -> {
+                    // Fail gracefully, SharedPreferences maintains tasks
                 });
     }
 
     private void saveAssignmentToFirebase(final Assignment assignment, final boolean isEditing) {
-        if (currentUser == null) return;
+        saveAssignmentsToSharedPreferences();
+        notifyFragments();
 
-        db.collection("users")
-                .document(currentUser.getUid())
-                .collection("assignments")
-                .document(assignment.getId())
-                .set(assignment)
-                .addOnSuccessListener(new OnSuccessListener<Void>() {
-                    @Override
-                    public void onSuccess(Void aVoid) {
-                        Toast.makeText(StudentWorkActivity.this, isEditing ? "Task updated!" : "Task added!", Toast.LENGTH_SHORT).show();
-                        notifyFragments();
-                    }
-                })
-                .addOnFailureListener(new OnFailureListener() {
-                    @Override
-                    public void onFailure(@NonNull Exception e) {
-                        Toast.makeText(StudentWorkActivity.this, "Failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                    }
-                });
+        if (currentUser == null) {
+            currentUser = mAuth.getCurrentUser();
+        }
+
+        if (currentUser != null) {
+            db.collection("users")
+                    .document(currentUser.getUid())
+                    .collection("assignments")
+                    .document(assignment.getId())
+                    .set(assignment)
+                    .addOnSuccessListener(aVoid -> Toast.makeText(StudentWorkActivity.this, isEditing ? "Task updated!" : "Task added!", Toast.LENGTH_SHORT).show())
+                    .addOnFailureListener(e -> Toast.makeText(StudentWorkActivity.this, "Saved locally (Cloud sync failed: " + e.getMessage() + ")", Toast.LENGTH_SHORT).show());
+        } else {
+            mAuth.signInAnonymously().addOnCompleteListener(this, task -> {
+                if (task.isSuccessful()) {
+                    currentUser = mAuth.getCurrentUser();
+                    saveAssignmentToFirebase(assignment, isEditing);
+                }
+            });
+        }
     }
 
     private void deleteAssignmentFromFirebase(final Assignment assignment) {
-        if (currentUser == null) return;
+        saveAssignmentsToSharedPreferences();
+        notifyFragments();
 
-        db.collection("users")
-                .document(currentUser.getUid())
-                .collection("assignments")
-                .document(assignment.getId())
-                .delete()
-                .addOnSuccessListener(new OnSuccessListener<Void>() {
-                    @Override
-                    public void onSuccess(Void aVoid) {
-                        Toast.makeText(StudentWorkActivity.this, "Task deleted", Toast.LENGTH_SHORT).show();
-                        notifyFragments();
-                    }
-                })
-                .addOnFailureListener(new OnFailureListener() {
-                    @Override
-                    public void onFailure(@NonNull Exception e) {
-                        Toast.makeText(StudentWorkActivity.this, "Delete failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                    }
-                });
+        if (currentUser == null) {
+            currentUser = mAuth.getCurrentUser();
+        }
+
+        if (currentUser != null) {
+            db.collection("users")
+                    .document(currentUser.getUid())
+                    .collection("assignments")
+                    .document(assignment.getId())
+                    .delete()
+                    .addOnSuccessListener(aVoid -> Toast.makeText(StudentWorkActivity.this, "Task deleted", Toast.LENGTH_SHORT).show())
+                    .addOnFailureListener(e -> Toast.makeText(StudentWorkActivity.this, "Deleted locally (Cloud sync failed: " + e.getMessage() + ")", Toast.LENGTH_SHORT).show());
+        }
     }
 
     public void showAddEditAssignmentDialog(final Assignment existingAssignment) {
@@ -213,42 +260,12 @@ public class StudentWorkActivity extends AppCompatActivity {
         final TextInputLayout inputLayoutRoom = dialogView.findViewById(R.id.inputLayoutRoom);
         final TextInputLayout inputLayoutGroupMembers = dialogView.findViewById(R.id.inputLayoutGroupMembers);
 
-        final RadioGroup radioGroupType = dialogView.findViewById(R.id.radioGroupType);
-        final RadioButton radioHomework = dialogView.findViewById(R.id.radioHomework);
-        final RadioButton radioExam = dialogView.findViewById(R.id.radioExam);
-        final RadioButton radioProject = dialogView.findViewById(R.id.radioProject);
-
         final boolean isEditing = (existingAssignment != null);
 
-        Runnable updateFieldsVisibility = new Runnable() {
-            @Override
-            public void run() {
-                int checkedId = radioGroupType.getCheckedRadioButtonId();
-                if (checkedId == R.id.radioExam) {
-                    inputLayoutDetails.setVisibility(View.GONE);
-                    inputLayoutGroupMembers.setVisibility(View.GONE);
-                    inputLayoutTime.setVisibility(View.VISIBLE);
-                    inputLayoutRoom.setVisibility(View.VISIBLE);
-                } else if (checkedId == R.id.radioProject) {
-                    inputLayoutDetails.setVisibility(View.VISIBLE);
-                    inputLayoutDetails.setHint("Project Notes");
-                    inputLayoutGroupMembers.setVisibility(View.VISIBLE);
-                    inputLayoutTime.setVisibility(View.GONE);
-                    inputLayoutRoom.setVisibility(View.GONE);
-                } else {
-                    inputLayoutDetails.setVisibility(View.VISIBLE);
-                    inputLayoutDetails.setHint("Details (e.g. Page 42)");
-                    inputLayoutGroupMembers.setVisibility(View.GONE);
-                    inputLayoutTime.setVisibility(View.GONE);
-                    inputLayoutRoom.setVisibility(View.GONE);
-                }
-            }
-        };
-
-        radioGroupType.setOnCheckedChangeListener((group, checkedId) -> updateFieldsVisibility.run());
-
+        final String selectedType;
         if (isEditing) {
             textViewDialogTitle.setText("Edit Task");
+            selectedType = existingAssignment.getType() != null ? existingAssignment.getType() : "Homework";
             editTextTitle.setText(existingAssignment.getTitle());
             editTextSubject.setText(existingAssignment.getSubject());
             editTextDate.setText(existingAssignment.getSubmissionDate());
@@ -256,27 +273,38 @@ public class StudentWorkActivity extends AppCompatActivity {
             editTextTime.setText(existingAssignment.getTime());
             editTextRoom.setText(existingAssignment.getRoom());
             editTextGroupMembers.setText(existingAssignment.getGroupMembers());
-
-            if ("Exam".equalsIgnoreCase(existingAssignment.getType())) {
-                radioExam.setChecked(true);
-            } else if ("Project".equalsIgnoreCase(existingAssignment.getType())) {
-                radioProject.setChecked(true);
-            } else {
-                radioHomework.setChecked(true);
-            }
         } else {
             textViewDialogTitle.setText("Add New Task");
             int currentTab = viewPager.getCurrentItem();
             if (currentTab == 1) {
-                radioExam.setChecked(true);
+                selectedType = "Exam";
             } else if (currentTab == 2) {
-                radioProject.setChecked(true);
+                selectedType = "Project";
             } else {
-                radioHomework.setChecked(true);
+                selectedType = "Homework";
             }
         }
 
-        updateFieldsVisibility.run();
+        if ("Exam".equalsIgnoreCase(selectedType)) {
+            inputLayoutDetails.setVisibility(View.GONE);
+            inputLayoutGroupMembers.setVisibility(View.GONE);
+            inputLayoutTime.setVisibility(View.VISIBLE);
+            inputLayoutRoom.setVisibility(View.VISIBLE);
+        } else if ("Project".equalsIgnoreCase(selectedType)) {
+            inputLayoutDetails.setVisibility(View.VISIBLE);
+            inputLayoutDetails.setHint("Project Notes");
+            editTextDetails.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            inputLayoutGroupMembers.setVisibility(View.VISIBLE);
+            inputLayoutTime.setVisibility(View.GONE);
+            inputLayoutRoom.setVisibility(View.GONE);
+        } else {
+            inputLayoutDetails.setVisibility(View.VISIBLE);
+            inputLayoutDetails.setHint("Page Number (e.g. 42)");
+            editTextDetails.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+            inputLayoutGroupMembers.setVisibility(View.GONE);
+            inputLayoutTime.setVisibility(View.GONE);
+            inputLayoutRoom.setVisibility(View.GONE);
+        }
 
         editTextDate.setOnClickListener(v -> {
             Calendar calendar = Calendar.getInstance();
@@ -291,6 +319,51 @@ public class StudentWorkActivity extends AppCompatActivity {
             datePickerDialog.show();
         });
 
+        editTextDate.addTextChangedListener(new android.text.TextWatcher() {
+            private boolean isUpdating = false;
+
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                if (isUpdating) return;
+                isUpdating = true;
+
+                String str = s.toString().replaceAll("[^\\d]", "");
+                StringBuilder formatted = new StringBuilder();
+
+                if (!str.isEmpty()) {
+                    if (str.length() >= 2) {
+                        formatted.append(str.substring(0, 2)).append("/");
+                        if (str.length() >= 4) {
+                            formatted.append(str.substring(2, 4)).append("/");
+                            if (str.length() >= 8) {
+                                formatted.append(str.substring(4, 8));
+                            } else {
+                                formatted.append(str.substring(4));
+                            }
+                        } else {
+                            formatted.append(str.substring(2));
+                        }
+                    } else {
+                        formatted.append(str);
+                    }
+                }
+
+                String res = formatted.toString();
+                if (!res.equals(s.toString())) {
+                    editTextDate.setText(res);
+                    editTextDate.setSelection(res.length());
+                }
+
+                isUpdating = false;
+            }
+        });
+
         builder.setPositiveButton(isEditing ? "Save" : "Add", (dialog, which) -> {
             String title = editTextTitle.getText().toString().trim();
             String subject = editTextSubject.getText().toString().trim();
@@ -300,22 +373,21 @@ public class StudentWorkActivity extends AppCompatActivity {
             String room = editTextRoom.getText().toString().trim();
             String groupMembers = editTextGroupMembers.getText().toString().trim();
 
-            String selectedType = "Homework";
-            int checkedId = radioGroupType.getCheckedRadioButtonId();
-            if (checkedId == R.id.radioExam) {
-                selectedType = "Exam";
-            } else if (checkedId == R.id.radioProject) {
-                selectedType = "Project";
-            }
-
             if (TextUtils.isEmpty(title)) {
                 Toast.makeText(StudentWorkActivity.this, "Title cannot be empty", Toast.LENGTH_SHORT).show();
                 return;
             }
 
-            if (TextUtils.isEmpty(date)) {
-                Toast.makeText(StudentWorkActivity.this, "Please select a date", Toast.LENGTH_SHORT).show();
+            if (TextUtils.isEmpty(date) || !date.matches("\\d{2}/\\d{2}/\\d{4}")) {
+                Toast.makeText(StudentWorkActivity.this, "Please enter a valid date in DD/MM/YYYY format", Toast.LENGTH_SHORT).show();
                 return;
+            }
+
+            if ("Homework".equalsIgnoreCase(selectedType) && !TextUtils.isEmpty(details)) {
+                if (!details.matches("\\d+")) {
+                    Toast.makeText(StudentWorkActivity.this, "Page number must contain only numbers", Toast.LENGTH_SHORT).show();
+                    return;
+                }
             }
 
             if (isEditing) {
@@ -353,10 +425,36 @@ public class StudentWorkActivity extends AppCompatActivity {
     }
 
     public void notifyFragments() {
-        for (Fragment fragment : getSupportFragmentManager().getFragments()) {
+        notifyFragmentRecursive(getSupportFragmentManager());
+    }
+
+    private void notifyFragmentRecursive(androidx.fragment.app.FragmentManager fm) {
+        for (Fragment fragment : fm.getFragments()) {
             if (fragment instanceof AssignmentListFragment) {
                 ((AssignmentListFragment) fragment).filterList();
             }
+            if (fragment.isAdded()) {
+                notifyFragmentRecursive(fragment.getChildFragmentManager());
+            }
         }
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.menu_navigation, menu);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        int id = item.getItemId();
+        if (id == R.id.nav_dashboard) {
+            // Already on Dashboard
+            return true;
+        } else if (id == R.id.nav_groups) {
+            startActivity(new Intent(this, GroupsActivity.class));
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
     }
 }

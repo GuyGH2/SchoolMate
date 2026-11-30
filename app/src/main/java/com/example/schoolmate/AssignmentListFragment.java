@@ -93,7 +93,12 @@ public class AssignmentListFragment extends Fragment {
         filterList();
     }
 
-    // Filters the main list based on this fragment's assignmentType ("Homework", "Exam", or "Project")
+    @Override
+    public void onResume() {
+        super.onResume();
+        filterList();
+    }
+
     public void filterList() {
         if (getActivity() instanceof StudentWorkActivity) {
             fullAssignmentList = ((StudentWorkActivity) getActivity()).getAssignmentList();

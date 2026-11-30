@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -54,12 +56,6 @@ public class GroupsActivity extends AppCompatActivity {
         db = FirebaseFirestore.getInstance();
         currentUser = mAuth.getCurrentUser();
 
-        if (currentUser == null) {
-            startActivity(new Intent(this, MainActivity.class));
-            finish();
-            return;
-        }
-
         topAppBar = findViewById(R.id.topAppBar);
         recyclerView = findViewById(R.id.recyclerViewGroups);
         layoutEmptyState = findViewById(R.id.layoutEmptyState);
@@ -75,6 +71,8 @@ public class GroupsActivity extends AppCompatActivity {
                 finish();
             }
         });
+
+        setSupportActionBar(topAppBar);
 
         groupList = new ArrayList<>();
         adapter = new StudyGroupAdapter(this, groupList, new StudyGroupAdapter.OnGroupClickListener() {
@@ -203,5 +201,24 @@ public class GroupsActivity extends AppCompatActivity {
             layoutEmptyState.setVisibility(View.GONE);
             recyclerView.setVisibility(View.VISIBLE);
         }
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.menu_navigation, menu);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        int id = item.getItemId();
+        if (id == R.id.nav_dashboard) {
+            startActivity(new Intent(this, StudentWorkActivity.class));
+            return true;
+        } else if (id == R.id.nav_groups) {
+            // Already on Study Groups
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
     }
 }

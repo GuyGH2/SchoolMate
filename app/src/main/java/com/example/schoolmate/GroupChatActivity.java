@@ -1,7 +1,10 @@
 package com.example.schoolmate;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -75,6 +78,8 @@ public class GroupChatActivity extends AppCompatActivity {
                 finish();
             }
         });
+
+        setSupportActionBar(topAppBar);
 
         messageList = new ArrayList<>();
         messageAdapter = new MessageAdapter(this, messageList);
@@ -158,5 +163,24 @@ public class GroupChatActivity extends AppCompatActivity {
                         Toast.makeText(GroupChatActivity.this, "Failed to send message", Toast.LENGTH_SHORT).show();
                     }
                 });
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.menu_navigation, menu);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        int id = item.getItemId();
+        if (id == R.id.nav_dashboard) {
+            startActivity(new Intent(this, StudentWorkActivity.class));
+            return true;
+        } else if (id == R.id.nav_groups) {
+            startActivity(new Intent(this, GroupsActivity.class));
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
     }
 }

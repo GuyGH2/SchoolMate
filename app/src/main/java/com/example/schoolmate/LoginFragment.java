@@ -73,6 +73,7 @@ public class LoginFragment extends Fragment {
                     if (task.isSuccessful()) {
                         Toast.makeText(getContext(), "Login successful!", Toast.LENGTH_SHORT).show();
                         Intent intent = new Intent(getActivity(), StudentWorkActivity.class);
+                        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                         startActivity(intent);
                         if (getActivity() != null) {
                             getActivity().finish();

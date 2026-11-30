@@ -75,7 +75,7 @@ public class AssignmentAdapter extends RecyclerView.Adapter<AssignmentAdapter.As
         } else {
             // Homework or General
             if (!TextUtils.isEmpty(assignment.getDetails())) {
-                extraInfo.append(assignment.getDetails());
+                extraInfo.append("Page: ").append(assignment.getDetails());
             }
         }
 
